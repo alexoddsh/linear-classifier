@@ -28,7 +28,10 @@ python -m classifier --model lp --mode modal
 ```
 
 För att köra det med LP metoden. Krävs att ni har modal. Kan göras lokalt men tar timmar... 
-.env var USE_GPU måste vara set till 0 (local) eller 1 (modal).
+.env var USE_GPU måste vara set till 0 (local) eller 1 (modal). Notera ovan kör bara en run med valda hyperparams. 
+
+För vår riktiga run finns även en entry point som man kan köra direkt i remote run som kör flera runs med olika gammas.
+Modal autoscalar container use så på free tier bör 10 st containers smattra. 
 
 Nuvarande val Acc centroid: 99.285714%
-Nuvarande val Acc LP: 
+Nuvarande val Acc LP: 98.571429%

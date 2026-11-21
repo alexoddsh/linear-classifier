@@ -1,6 +1,8 @@
+import uuid
 import os
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
+from typing import Literal
 from numpy.typing import NDArray
 from pathlib import Path
 
@@ -10,27 +12,26 @@ from .backend import xp
 NPFLOAT64 = NDArray[xp.float64]
 NPINT32 = NDArray[xp.int32]
 DATA_DIR = Path(__file__).resolve().parent / "data"
+OUTPUT_DIR = Path(__file__).resolve().parent / "output"
+
 
 @dataclass
 class Classifier(ABC):
-    x: NPFLOAT64
-    y: NPFLOAT64
+    xt: NPFLOAT64
+    yt: NPFLOAT64
+    xv: NPFLOAT64
+    yv: NPFLOAT64
 
     def __post_init__(self):
-        self.split_data()
         self.w, self.b = self.run()
-
-    def split_data(self):
-        self.x_train, self.y_train = self.x[:11_000], self.y[:11_000]
-        self.x_test, self.y_test = self.x[11_000:], self.y[11_000:]
 
     def test_model(self):
         predictions = self.predict()
-        acc = xp.mean(predictions == self.y_test)
-        print(f"{acc:%}")
+        acc = xp.mean(predictions == self.yv)
+        return acc
 
     def predict(self) -> NPFLOAT64:
-        return np.sign((self.x_test @ self.w) + self.b)
+        return np.sign((self.xv @ self.w) + self.b)
 
     @abstractmethod
     def run(self) -> tuple[NPFLOAT64, float]:
@@ -38,9 +39,12 @@ class Classifier(ABC):
 
 @dataclass
 class LPClassifier(Classifier):
+    gamma: float
+    run_id: str
+
     def run(self) -> tuple[NPFLOAT64, float]:
-        A, c = self.prepare_data()
-        return self.simplex(A)
+        self.A = self.prepare_data()
+        return self.simplex(self.A)
 
     def simplex(self, A: NPFLOAT64) -> tuple[NPFLOAT64, np.float64]:
         n_rows, n_cols = A.shape[0], A.shape[1] - 1
@@ -56,25 +60,25 @@ class LPClassifier(Classifier):
 
         while True:
             it += 1
-            if it % 100 == 0:
+            if it % 2000 == 0:
                 self.debug(A, it)
+                if self.objective(A) <= 1:
+                    xp.save(DATA_DIR / f"output_{self.run_id}.npy", A)
+                    break
 
             #note conversions force a GPU->CPU sync
             best_derivative_col = int(xp.argmin(A[-1, :-1])) #exlude last col
             best_derivative = float(A[-1, best_derivative_col])
 
             if best_derivative >= 0:
-                xp.save(f"{DATA_DIR}/output.npy", A)
-                print("Global optimum found")
+                xp.save(DATA_DIR / f"output_{self.run_id}.npy", A)
                 break
-
-            assert best_derivative < 0
 
             # ignore last row (obj row)
             col = A[:-1, best_derivative_col]
-            mask = col > 1e-9
+            mask = col > 1e-9 #we need coefficient > 0
             ratios = xp.full(col.shape, xp.inf)
-            ratios[mask] = A[:-1, -1][mask] / col[mask]
+            ratios[mask] = A[:-1, -1][mask] / col[mask] #ratio test
 
             smallest_ratio_row = int(xp.argmin(ratios)) #forces sync
             leaving_var = basis_row_to_var[smallest_ratio_row]
@@ -86,24 +90,6 @@ class LPClassifier(Classifier):
         return self.construct_solution(A, basis_row_to_var, n_cols)
 
     @staticmethod
-    def objective(A: NPFLOAT64) -> float:
-        return float(-1*A[-1, -1]) #forces a sync
-
-    @staticmethod
-    def construct_solution(A: NPFLOAT64, basis_row_to_var: dict[int, int], n_cols: int
-                           ) -> tuple[NPFLOAT64, float]:
-        z = np.zeros(n_cols, dtype=np.float64)
-        rows = np.fromiter(basis_row_to_var.keys(), dtype=np.int32,
-                           count=len(basis_row_to_var))
-        vars_ = np.fromiter(basis_row_to_var.values(), dtype=np.int32,
-                            count=len(basis_row_to_var))
-        z[vars_] = A[rows, -1].get()
-
-        w = z[:784] - z[784:1568]
-        b = z[1568] - z[1569]
-        return w.astype(np.float64), float(b[0])
-
-    @staticmethod
     def reduce_matrix(A, row, col):
         A[row, :] /= A[row, col]  # normalize pivot row
         factors = A[:, col].copy()
@@ -111,33 +97,51 @@ class LPClassifier(Classifier):
         A -= factors[:, None] * A[row, :]
 
     @staticmethod
+    def objective(A: NPFLOAT64) -> float:
+        return float(-1*A[-1, -1]) #forces a sync
+
+    @staticmethod
+    def construct_solution(A: NPFLOAT64, basis_row_to_var: dict[int, int], n_cols: int
+                           ) -> tuple[NPFLOAT64, float]:
+        z = np.zeros(n_cols, dtype=np.float64)
+        rows = np.fromiter(basis_row_to_var.keys(), dtype=np.int32)
+        vars_ = np.fromiter(basis_row_to_var.values(), dtype=np.int32)
+        z[vars_] = A[rows, -1].get()
+
+        w = z[:784] - z[784:1568]
+        b = z[1568] - z[1569]
+        return w.astype(np.float64), float(b)
+
+    @staticmethod
     def initial_reduction(A) -> None:
         A[-1, :] -= A[:-1, :].sum(axis=0)
 
     def debug(self, A: NPFLOAT64, it: int) -> None:
-        print(f"Objective: {self.objective(A)}")
-        print(f"Iteration: {it}")
+        print(f"Objective {self.run_id}: {self.objective(A)}")
+        print(f"Iteration {self.run_id}: {it}")
+
+    def build_cost(self, n: int) -> NPFLOAT64:
+        c = np.concatenate((
+            np.ones(shape=(784 * 2,)) * self.gamma, np.ones(shape=(2,)),
+            np.ones(shape=(n,)), np.zeros(shape=(n,)), np.zeros(shape=(1,))
+        )).astype(np.float64, copy=False)
+        return c
 
     def prepare_data(self) -> tuple[NPFLOAT64, NPFLOAT64]:
-        r = np.ones(shape=(len(self.y_train), ))
+        n = len(self.yt)
+        r = np.ones(shape=(len(self.yt), ))
         r = r + np.random.uniform(low=-10**-7, high=10**-7, size=r.shape)
-        #random noise because we were stuck at 0 cycling
+        #random perbutation because we were stuck at 0 cycling
 
-        yx = (self.x_train * self.y_train[:, None]).astype(np.float64, copy=False)
-        identity = np.eye(N=len(self.y_train))
-
-        c = np.concatenate((
-            np.zeros(shape=(784*2 + 2, )),
-            np.ones(shape=(len(self.y_train), )),
-            np.zeros(shape=(len(self.y_train), )),
-            np.zeros(shape=(1, ))
-        )).astype(np.float64, copy=False)
+        yx = (self.xt * self.yt[:, None]).astype(np.float64, copy=False)
+        identity = np.eye(n)
+        c = self.build_cost(n)
 
         A = np.concatenate((
             yx,
             -1*yx,
-            self.y_train[:, None],
-            -1*self.y_train[:, None],
+            self.yt[:, None],
+            -1*self.yt[:, None],
             identity,
             -1*identity,
             r[:, None]), #r
@@ -149,7 +153,7 @@ class LPClassifier(Classifier):
             axis=0
         ).astype(np.float64, copy=False)
 
-        return A, c
+        return A
 
 
 @dataclass
@@ -157,11 +161,13 @@ class CentroidClassifier(Classifier):
     def run(self) -> tuple[NPFLOAT64, float]:
         self.find_mean_vector()
         w, b = self.find_hyperplane()
+        np.save(f"{OUTPUT_DIR}/w_centroid", w)
+        np.save(f"{OUTPUT_DIR}/b_centroid", w)
         return w, b
 
     def find_mean_vector(self) -> None:
-        self.mean_vector_zeroes = np.mean(self.x_train[(self.y_train == -1), :], axis=0)
-        self.mean_vector_ones = np.mean(self.x_train[(self.y_train == 1), :], axis=0)
+        self.mean_vector_zeroes = np.mean(self.xt[(self.yt == -1), :], axis=0)
+        self.mean_vector_ones = np.mean(self.xt[(self.yt == 1), :], axis=0)
 
     def find_hyperplane(self) -> tuple[NPFLOAT64, int]:
         weights = self.mean_vector_ones - self.mean_vector_zeroes
@@ -170,22 +176,27 @@ class CentroidClassifier(Classifier):
         return weights.astype(np.float64), float(bias)
 
 
-def main(args):
-    x = np.load(f"{DATA_DIR}/X_data.npy") #(70_000, 784)
-    y = np.load(f"{DATA_DIR}/Y_data.npy") #(70_000, )
+def main(
+        model: Literal["lp", "centroid"],
+        gamma: float= None,
+    ):
+    assert model in ("lp", "centroid")
+    data = np.load(DATA_DIR / "data_arrays.npz")
+    data_dict = {k: data[k] for k in data.files}
+    run_id = str(uuid.uuid4())
 
-    mask = (y == 0) | (y == 1)
-    x = x[mask].astype(np.float64)
-    y = np.where(y[mask] == 0, -1, 1).astype(np.float64)
-    perm = np.random.default_rng(0).permutation(len(y))
-    x, y = x[perm], y[perm]
+    try:
+        if model == "centroid":
+            model = CentroidClassifier(**data_dict)
+            acc = model.test_model()
+            return acc, run_id
 
-    if args.model == "centroid":
-        model = CentroidClassifier(x, y)
-        model.test_model()
-    elif args.model == "lp":
-        model = LPClassifier(x, y)
-        model.test_model()
+        elif model == "lp":
+            model = LPClassifier(**data_dict, gamma=gamma, run_id=run_id)
+            acc = model.test_model()
+            return acc, gamma, run_id
+    except Exception as e:
+        return "N/A", gamma, run_id
 
 if __name__ == "__main__":
     main()

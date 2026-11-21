@@ -10,11 +10,11 @@ def main():
     if args.mode == "modal":
         from .remote_run import app, RemoteRun
         with modal.enable_output(), app.run():
-            RemoteRun().class_runner.remote(args)
+            RemoteRun().class_runner.remote(model=args.model)
 
     elif args.mode == "local":
         from .classifier import main as run_local
-        run_local(args)
+        run_local(model=args.model)
 
 if __name__ == "__main__":
     main()

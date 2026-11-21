@@ -1,0 +1,136 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{wrapfig}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{6pt}{2pt}
+\titleformat*{\section}{\large\bfseries}
+
+\DeclareMathOperator{\sign}{sign}
+\newcommand{\R}{\mathbb{R}}
+
+\begin{document}
+
+\textbf{Vi vill presentera på: engelska}
+
+\begin{center}
+{\Large\bfseries SF1672 -- Projektsammanfattning: Linjärprogrammering}\\[3pt]
+\small Karl Alexander Oddshammar (kaod@kth.se), Victor Colton Oddshammar (vcod@kth.se),\\
+Axel Ahldin (ahldin@kth.se), Rasmus Willén (rwillen@kth.se), Jakob Bergström (jakb.bergstrom@kth.se) \\
+    Carl Kjellberg (carlkje@kth.se)
+\end{center}
+
+\section{Problemformulering}
+Vi avser träna en modell som tar en bild av en handskriven siffra, 0 eller 1, och avgör vilken siffra det är.
+Data tar vi från MNIST, där varje bild är $28\times 28$ pixlar i gråskala (värden $0$--$255$).
+En bild $A\in\R^{28\times28}$ vektoriseras till en vektor $x=\operatorname{vec}(A)\in\R^{784}$ där varje
+komponent är intensiteten i en pixel. Idén är att bilder av samma siffra hamnar nära varandra i $\R^{784}$,
+så att klasserna bildar två ``moln'' som går att separera. Datan delas upp i träningsdata (ca $N=11\,000$ bilder),
+som används för att bestämma modellen, och valideringsdata som vi mäter precisionen på.
+Metoden är inte specifik för siffror -- allt som kan skrivas som en vektor kan klassificeras på samma sätt.
+
+\section{Linjär klassificerare -- ett hyperplan som delar rummet}
+Vi kodar klasserna som $y=+1$ (siffran 1) och $y=-1$ (siffran 0) och söker en viktvektor $w\in\R^{784}$ och en
+förskjutning (bias) $b\in\R$ så att
+\[
+  \hat y = \sign\!\left(w^\top x + b\right).
+\]
+Mängden $H=\{x : w^\top x + b = 0\}$ är ett hyperplan (en ekvation, alltså $783$ fria variabler) med normal $w$.
+Utan $b$ ger $w^\top x = \|w\|\|x\|\cos\theta$ att $\hat y$ bara beror på om vinkeln mellan $x$ och $w$ är
+mindre eller större än $90^\circ$, och $H$ tvingas gå genom origo. Med $b$ kan planet förskjutas fritt,
+och $\hat y$ beror på vilken sida av $H$ punkten $x$ ligger. Hela uppgiften blir alltså att välja $(w,b)$.
+
+\textbf{Kontrollmetod: Centroidmetoden.} Vår primära tillämpning är ett linjärprogram. Vi kommer däremot först att implementera en aningen enklare metod för att få
+en basprecision att jämföra med. Låt $u$ och $v$ vara medelvärdesvektorerna (``centroiderna'') för
+ettorna respektive nollorna. Vi väljer $H$ ortogonalt mot $w=u-v$ och genom mittpunkten $m=\tfrac12(u+v)$:
+$w^\top(x-m)=0$, dvs.\ $b=-w^\top m$. Det är billigt och intuitivt, men använder bara två punkter ur hela datan.
+Om molnen är utdragna längs en riktning som inte är $u-v$ kan $H$ skära rakt igenom dem.
+Därför vill vi välja $H$ med hänsyn till \emph{varje} individuella datapunkt, där kommer LP in.
+
+\section{Klassificering som ett linjärprogram}
+Korrekt klassificering av bild $i$ betyder $y_i(w^\top x_i+b)>0$. Strikta olikheter går inte att optimera
+över (vi kan komma godtyckligt nära randen men aldrig nå den), och $\ge 0$ tillåter den triviala lösningen
+$(w,b)=0$. Eftersom villkoret är invariant under skalning av $(w,b)$ kan vi lika gärna kräva $\ge 1$.
+Varje olikhet är då ett halvrum i $\R^{785}$ och snittet är en konvex polyeder. Med $11\,000$ bilder och
+$785$ obekanta är den med stor sannolikhet tom (datan är inte perfekt separerbar), och om den inte är tom
+innehåller den oändligt många lösningar som alla är perfekta på träningsdatan men generaliserar olika bra.
+
+Vi löser båda problemen på en gång. Varje bild får en slackvariabel $\xi_i\ge 0$ som mäter hur mycket den
+bryter mot villkoret ($\xi_i>1$ betyder att den är felklassificerad, så $\sum_i\xi_i$ är en övre gräns för
+antalet fel; att minimera antalet fel direkt är kombinatoriskt och NP-svårt).
+För att föredra hyperplan med stor marginal till datan straffar vi också storleken på $w$.
+
+Det vi hade gjort vanligen är att minimera L2 normen för att maximera marginalen men L2 normen är icke linjär.
+Vi använder istället L1-normen: $\|w\|_1=\sum_j|w_j|$. Det går att visa att detta motsvarar att maximera marginalen mätt i $L_\infty$-avstånd i stället för euklidiskt avstånd.
+Problemet blir:
+\[
+  \min_{w,\,b,\,\xi}\;\sum_{i=1}^N \xi_i + \gamma\|w\|_1
+  \quad\text{då}\quad y_i(w^\top x_i+b)\ge 1-\xi_i,\quad \xi_i\ge 0,\quad i=1,\dots,N,
+\]
+där $\gamma>0$ är en hyperparameter som vi väljer genom att jämföra resultat på valideringsdatan.
+För att få ett äkta LP delar vi upp $w=w^+-w^-$ och $b=b^+-b^-$ med $w^\pm,b^\pm\ge 0$; då blir
+$\|w\|_1=\mathbf 1^\top(w^++w^-)$ (vid optimum är aldrig både $w_j^+$ och $w_j^-$ positiva, annars kunde
+vi minska båda). Med överskottsvariabler $s_i\ge0$ blir olikheterna likheter och vi får standardformen
+\[
+  \min\; c^\top z \quad\text{då}\quad Mz=\mathbf 1,\;\; z\ge 0,\qquad
+  M=\begin{bmatrix} YX & -YX & y & -y & I_N & -I_N\end{bmatrix},\qquad
+  z=\begin{bmatrix} w^+\\ w^-\\ b^+\\ b^-\\ \xi\\ s\end{bmatrix},
+\]
+där raderna i $X$ är $x_i^\top$, $Y=\operatorname{diag}(y)$ och $c=(\gamma\mathbf 1,\gamma\mathbf 1,0,0,\mathbf 1,\mathbf 0)$.
+Med $N=11\,000$ är $M$ en $11\,000\times 23\,570$-matris dvs circa 2.1 GB (i float64 vilket behövs för att undvika att det numeriska felet ackumulerar).
+
+\section{Simplexmetoden}
+Målfunktionen är linjär, så dess derivata i varje riktning är konstant. I en inre punkt kan vi alltid röra oss
+lite i riktningen $-c$ och förbättra, så optimum ligger på randen. Skjuter vi nivåplanet $c^\top z=k$ i
+riktningen $-c$ tills det precis nuddar polyedern, nuddar det en sida som innehåller ett hörn, eller bara ett
+hörn. Från ett hörn kan varje tillåten riktning skrivas som en icke-negativ kombination $\sum_k m_k e_k$ av
+kantriktningarna till grannhörnen; om ingen kant förbättrar målet kan alltså ingen punkt i polyedern
+vara bättre (konvexitet + linjäritet), och hörnet är ett globalt optimum. Här vet vi dessutom att optimum
+existerar: polyedern är icke-tom och målfunktionen är $\ge 0$. Strategin blir lite löst formulerat:
+\emph{börja i ett hörn, kolla kanterna, gå längs en förbättrande kant till nästa hörn, upprepa}.
+Detta är simplexmetoden, allt den behöver gör vi med radoperationer på en totalmatris.
+
+\textbf{Hörn = basiska lösningar.} $M$ har full radrang ($N$) pga $I_n$ blocket och faktumet att den bara har $N$ rader, så radreducering ger $N$ basvariabler och
+$23\,570-N$ fria. Sätter vi de fria till $0$ kan basvariablerna läsas av direkt i högerledet. Om de är
+$\ge 0$ är punkten ett hörn: de $N$ ekvationerna plus de nollställda fria variablerna ger tillräckligt många
+linjärt oberoende tajta villkor. Ett naturligt starthörn är $w=0,\ b=0,\ \xi=\mathbf 1,\ s=0$ med $\xi$ som bas
+-- $\xi$-blocket är redan en identitetsmatris.
+
+\textbf{Derivatorna längs kanterna.} Vi lägger till $c^\top$ som en sista rad i totalmatrisen (högerled $0$)
+och eliminerar så att alla basvariabler har koefficient $0$ i den raden (i startläget: subtrahera varje rad
+från sista raden). Koefficienten framför en fri variabel är då den \emph{totala} derivatan av målfunktionen
+när just den variabeln ökas och basvariablerna följer med, och högerledet i sista raden är $-(\text{målvärdet})$.
+
+\textbf{Ett simplexsteg.}
+\begin{enumerate}
+  \item Välj en fri variabel $j$ med negativ koefficient i sista raden. Finns ingen är vi i optimum.
+  \item Ökar vi $z_j=t$ rör sig basvariablerna som $r_i - a_{ij}t$. Kvottestet
+        $t^*=\min\{r_i/a_{ij} : a_{ij}>0\}$ ger hur långt vi kan gå innan någon basvariabel blir $0$
+        (raden $i^*$ där minimum antas).
+  \item Pivotera: dela rad $i^*$ med $a_{i^*j}$ och eliminera kolumn $j$ i alla andra rader, inklusive sista.
+        Variabel $j$ går in i basen och basvariabeln på rad $i^*$ lämnar den. Övriga baskolonner påverkas inte,
+        eftersom rad $i^*$ har nollor i dem.
+\end{enumerate}
+Målvärdet minskar (eller står still) i varje steg. Står det still flera steg i rad (degenererade hörn, troligt här)
+kan algoritmen i värsta fall gå i cirklar, vilket vi undviker med Blands regel (välj alltid lägsta index).
+
+\section{Vår Projektplan}
+\begin{itemize}
+  \item Implementera centroidmetoden och en egen simplex mha \texttt{numpy} och \texttt{cupy}. Därefter verifierar vi vår
+        simplex en gång mot \texttt{scipy.optimize.linprog}.
+  \item Jämför precisionen på valideringsdatan för centroidmetoden och LP-metoden, och undersöker hur
+        $\gamma$ påverkar träffsäkerhet och marginal. Pga att vi behöver många testrundor för att hitta en optimal hyperparameter kommer koden skrivas på ett sådant sätt att den kan köras på modal, då vi hyra en billig GPU och köra hundratals rundor parallellt.
+  \item Visuals: hyperplanet och båda metoderna i 2D/3D, ett exempel som visar nackdelen med centroidmetoden,
+        och $w$ som en $28\times 28$-bild för att se vilka pixlar modellen faktiskt tittar på. +ev andra bra illustrationer vi kommer på (ej planerat så långt än).
+\end{itemize}
+
+\end{document}
