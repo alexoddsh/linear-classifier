@@ -1,6 +1,8 @@
 import argparse
 import modal
 
+#OBS currently out of date, only used for the Centroid run, LP is all on modal now and ran via remote_run
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("-m", "--model", choices=["lp", "centroid"], default="centroid")

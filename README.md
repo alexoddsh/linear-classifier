@@ -34,4 +34,4 @@ För vår riktiga run finns även en entry point som man kan köra direkt i remo
 Modal autoscalar container use så på free tier bör 10 st containers smattra. 
 
 Nuvarande val Acc centroid: 99.285714%
-Nuvarande val Acc LP: 98.571429%
+Nuvarande val Acc LP: 99.8412698%

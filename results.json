@@ -1,0 +1,106 @@
+[
+ {
+  "run_id": "f8c5e478-f183-4b96-8c6e-f752dc05683e",
+  "acc": 0.9828042328042328,
+  "gamma": 7.718500356861706
+ },
+ {
+  "run_id": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "acc": 0.9973544973544973,
+  "gamma": 55.54894123887643,
+  "warm_start": null,
+  "status": 1,
+  "phase": "seed",
+  "launched": "2026-11-22T02:57:47+00:00"
+ },
+ {
+  "run_id": "57104835-2f4e-4404-b116-35137e3a9d44",
+  "acc": 0.9973544973544973,
+  "gamma": 55.548941238876445,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "01062d6d-ca8c-4fe5-80b9-68720f8ac978",
+  "acc": 0.9984126984126984,
+  "gamma": 25.783534537338134,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "f0ebe455-489e-41b6-9c77-caadd12c5799",
+  "acc": 0.9989417989417989,
+  "gamma": 11.967656599957813,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "d66693d5-452a-4653-a9d6-ec332d62d467",
+  "acc": 0.9992063492063492,
+  "gamma": 5.554894123887644,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "f78dbba3-9d37-4f74-94b3-999dbb45a733",
+  "acc": 0.9992063492063492,
+  "gamma": 2.5783534537338135,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "8b95fed6-2426-4071-9bfd-77ea7fe76c12",
+  "acc": 0.9986772486772487,
+  "gamma": 1.1967656599957812,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "288d05dc-d9be-4d48-adc8-466aa0875421",
+  "acc": 0.9984126984126984,
+  "gamma": 0.5554894123887645,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "57589588-74bd-475c-9946-b39c4c000c4b",
+  "acc": 0.9984126984126984,
+  "gamma": 0.2578353453733815,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "18067f74-ffd5-4a3f-8969-c153e5d9d2fc",
+  "acc": 0.9984126984126984,
+  "gamma": 0.11967656599957813,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ },
+ {
+  "run_id": "b1fbf5a7-8e8b-4be5-a2ba-2e1da325870e",
+  "acc": 0.9984126984126984,
+  "gamma": 0.055548941238876444,
+  "warm_start": "ae1c2a6a-0dde-41cd-b52f-fcfed3a8629c",
+  "status": 1,
+  "phase": "sweep",
+  "launched": "2026-11-22T03:12:41+00:00"
+ }
+]
