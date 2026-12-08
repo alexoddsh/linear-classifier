@@ -103,6 +103,7 @@ class LPClassifier(Classifier):
         if self.pricing == "dantzig":
             col = int(xp.argmin(d))
             return col if float(d[col]) < -tol else None
+
         # steepest edge: reduced cost per unit length of the edge direction, ||(1, -tableau col)||.
         # recomputed every pivot (one read of A, same order of cost as the pivot itself)
         T = A[:-1, :-1]
