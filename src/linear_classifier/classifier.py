@@ -24,6 +24,16 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+"""
+Grupp 2 LP
+Karl Alexander Oddshammar
+Victor Colton Oddshammar
+Jakob Bergström
+Carl Kjellberg
+Rasums Willén
+Axel Ahldin
+"""
+
 @dataclass
 class Classifier(ABC):
     xt: NPFLOAT64
@@ -50,9 +60,9 @@ class Classifier(ABC):
 class LPClassifier(Classifier):
     gamma: float
     run_id: str
-    warm_start: str | None = None #run id for premade A/basis
+    warm_start: str | None = None # run id for premade A/basis
     pricing: Literal["steepest", "dantzig"] = "steepest"
-    perturb: float = 1e-4  # +- noise on the rhs (r ~ 1) to break degeneracy
+    perturb: float = 1e-4  #+- noise on the rhs to break degeneracy
 
     def run(self) -> tuple[NPFLOAT64, float]:
         if self.warm_start is None:
@@ -76,7 +86,7 @@ class LPClassifier(Classifier):
         it = 0
         while True:
             it += 1
-            #note int/float conversions force a GPU->CPU sync, CPU will need to stop and wait for the GPU to finish
+            # int/float conversions force a GPU->CPU sync, CPU will need to stop and wait for the GPU to finish
             best_derivative_col = self.entering_col(A)
 
             if best_derivative_col is None: # optimal, no reduced cost < -tol
@@ -85,7 +95,7 @@ class LPClassifier(Classifier):
 
             # ignore last row (obj row)
             col = A[:-1, best_derivative_col]
-            mask = col > 1e-9 #we need coefficient > 0
+            mask = col > 1e-9 # need coefficient > 0
             ratios = xp.full(col.shape, xp.inf)
             ratios[mask] = A[:-1, -1][mask] / col[mask]
 
@@ -128,11 +138,11 @@ class LPClassifier(Classifier):
 
     @staticmethod
     def objective(A: NPFLOAT64) -> float:
-        return float(-1*A[-1, -1]) #forces a sync
+        return float(-1*A[-1, -1]) # forces a sync
 
     @staticmethod
     def construct_solution(A: NPFLOAT64, basis: dict[int, int]) -> tuple[NPFLOAT64, float]:
-        z = np.zeros(A.shape[1]-1, dtype=np.float64) #dont include augmented col
+        z = np.zeros(A.shape[1]-1, dtype=np.float64) # dont include augmented col
         rows = np.fromiter(basis.keys(), dtype=np.int32)
         vars_ = np.fromiter(basis.values(), dtype=np.int32)
         vals = A[rows, -1]
@@ -169,7 +179,7 @@ class LPClassifier(Classifier):
         acc = self.test_model()
         with open(DATA_DIR / f"logs_{self.run_id}.json", "a") as f:
             json.dump({"it": it, "objective": obj, "acc": float(acc), "min_ratio": min_ratio}, f)
-            f.write("\n")  # one JSON object per line
+            f.write("\n")  #one JSON object per line
 
         logging.info(f"Objective {self.run_id}: {obj}")
         logging.info(f"Iteration {self.run_id}: {it}")

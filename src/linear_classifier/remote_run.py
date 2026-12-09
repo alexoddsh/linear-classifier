@@ -72,4 +72,4 @@ def spawn(phase: str = "seed", seed_gamma: float = 0.0, seed_run_id: str = "", n
         for rec in recs:
             rec.update(phase=phase, launched=stamp)
         print(recs)
-        append_results(recs)  # append as each container finishes, so nothing is lost on Ctrl-C
+        append_results(recs)  # append when container finishes, so nothing is lost on Ctrl-C, happened too many times already :(
