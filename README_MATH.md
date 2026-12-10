@@ -77,7 +77,7 @@ linearly separable (and we need something to minimize, see below).
 
 - **The $\gamma ||w||_1$ term**: This usage is called L1-Lasso and is commonly used for feature selection. 
 $\gamma$ is a hyperparameter choosen on the validation set. $||w||_1$ is the L1 norm (search it up online). 
-In short, penalizing a large L1-norm means that the margin measured in the $L_{\infty}$ norm. What the
+In short, penalizing a large L1-norm means that the margin measured in the $L_{\infty}$ norm is maximized. What the
 margin is and the consequences are discussed more in detail below. The general result is that it penalizes
 large weights, specifically penalizing the L1 norm causes a lot of weights to go to 0 resulting in a sparse
 representation. I recommend consulting the presentation slide 13 for a solid visual. 
@@ -128,9 +128,10 @@ optimization problem using an LP setup, we need every partial derivative of the 
 to be constant. The coordinates in $w$ are separate variables, trying to differentiate if we used the $||w||_2$ term results
 in:
 
-$$\frac{\partial w_i}{\partial O} = \text{impact on $\xi$ terms} + 2\gamma w_i$$
+$$\frac{\partial g}{\partial z_j} = \text{impact on $\xi$ terms} + 2\gamma w_i$$
 
-**Note**, as we will later see changing a variable is likely to impact the $\xi$ terms thus that effect is 
+**Note**, note assmuming we are using $||w||_2^2$ as the penalty term which is the common choice to get rid of the square. 
+As we will later see changing a variable is likely to impact the $\xi$ terms thus that effect is 
 included in the derivative, I have excluded the math behind it for now for brevity, it will become clear later
 what is going on when we dicuss simplex.
 
@@ -429,36 +430,107 @@ Phase 3 is all about how we represent all of this in one matrix.
 At vertex with basis $\beta$ we as discussed multiply $M$ by $P_{\beta}$ to get the solution for the current basis: $P_{\beta}^{-1} Mz = P_{\beta}^{-1} 1$.
 In $P_{\beta}^{-1}M$ the colums become the identity so each row in $[P_{\beta}^{-1}M | P_{\beta}^{-1} 1]$ will read as:
 
-$$[z]_{\beta} = P_{\beta}^{-1}1 - \sum_{\text{over nonbasic j}} P_{\beta}^{-1} z_j$$
+$$z_B = P_{\beta}^{-1}1 - \sum_{\text{over nonbasic j}} [m]_{\beta} z_j$$
 
-Nothing unusual here, this is just solving the basic variables in terms of the free variables, consequences:
+Notation warning! Here I use subscript B to indicate the sub vector that only contains the basic variables, it is NOT a coordinate vector.
+There is nothing unusual here, this is just solving the basic variables in terms of the free variables, consequences:
 
-- RHS: $P_{\beta}^{-1}1$ is the solution of the current basic variables (all nonbasic ones are set to 0)
-- Column j is $P_{\beta}^{-1} m_j$, from phase 2 we know that the edge direction for entering varible j is: 
-
-- edge direction for entering variable j into the basis is: $\eta_{j} = (1 \text{at} j, -P_{\beta}^{-1}m_j \text{for the basis}, 0 \text{otherwise})$. 
+- RHS: $z_B = P_{\beta}^{-1}1$ is the solution of the current basic variables (all nonbasic ones are set to 0). 
+- Column j is $P_{\beta}^{-1} m_j$, from phase 2 we know that the edge direction for entering varible j is: $\eta_{j} = (1 \text{at} j, -P_{\beta}^{-1}m_j \text{for the basis}, 0 \text{otherwise})$. 
 
 So the matrix stores this already, column j tells us how each solution of the basic variables changes when we change variable $z_j$. The whole idea is now to
-pick a non-basic variable $z_j$ to increase (enter into the basis). What determines which variable leaves the basis and how much
-$z_j$ is increased to is determined by which **row** in column $j$ a basic variable becomes 0 first.
-
-To determine this we use something called the **ratio test**. We have:
-
-$$[z]_{\beta} = P_{\beta}^{-1}1 - t \eta_{j}\$$
-
-
-
-
+pick a non-basic variable $z_j$ to increase (enter into the basis). There are different rules for determining which such variable
+to pick, anyhow all the rules depend on the derivative. 
 
 **The Objective Row**
 
-Now we add a 11,001 row to our augmented matrix, referred to as the objective row. The row is the equation $c^Tz = 0$. This row will have become:
+We add a 11,001th row to our augmented matrix, referred to as the objective row. The row is the equation $c^Tz = 0$.
+The rest of our matrix is already in desired form, now we want to perform row operations to get the objective row into
+a specific form. The idea is, for every column that is a basic variable, use row operations, subtracting rows from above
+to turn all those coefficients in $c$ to 0. Now all the information about the  derivative with respect to non-basic
+variable $z_j$ will be baked into its coefficient, think of it as $g$ being the objective function then:
+
+$$\frac{\partial g}{\partial z_j} = c_j$$
+
+This isn't really true however, that derivative for moving $z$ in the direction $e_j$.But here we are holding the non-basic
+variables zero and the constraints stay true so the current basic variables move with it and we are still on $\{Mz = 1 \}$,
+so to be precise $c_j$ is the derivative of moving in the along the edge direction $\eta_j$.  
+
+Since all the basic variables coefficients are now 1 (since $P_{\beta}^{-1} = I_N$) what we need to do for each column j that
+is currently in the basis is to subtract to eliminate the coefficient that basic variable in the cost row: $R_{11001} = c_j R_i$
+where i is the row that solves for that basic variable. Since the coefficient in $R_i$ is one the effect on $c_j$ is then $c_j - c_j \cdot 1 = 0$.
+
+This effect of row operations can be achieved by substituting $z_B$ into $c^Tz$, then we have:
+
+$$c_Tz = c_B^Tz_B = + \sum_{j \ \text{nonbasic}} c_j z_j =  c_B^T([1]_{\beta} - \sum_{j \  \text{nonbasic}} z_j [m_j]_{\beta} + \sum_{j \  \text{nonbasic}} c_j z_j = c_B^T[1]_{\beta} + \sum_{j \  \text{nonbasic}}(c_j - c_B^T[m_j]_{\beta}) z_j$$
+
+Now we have the objective function expressed solely with the as a function of the non-basic variables:
+
+$$g(z_N) = c_B^T[1]_{\beta} + \sum_{j \  \text{nonbasic}} \bar{d}_j z_j$$
+
+And we have:
+
+$$\frac{\partial g}{\partial z_j} = \bar{d}_j$$
+
+**One Iteration**
+1. Pick an entering $j$ with $\bar{d}_j \le 0$, see later on Dantzig vs steepest!
+
+2. Ratio Test: Let $u = [m_j]_{\beta}$, Row i's basic variable is $([1]_{\beta})_i) - t u_i$ so only rows with $u_i \ge 0$ shrink. We need to deduce which basic variable in column j becomes 0 first, let $t^* = \operatorname{min} ([1]_{\beta})_i / u_i \quad \text{over} u_i \ge 0$. The leaving variable is the variable that is solved for by row i which has the smallest ratio $t^*$ (because that becomes 0 first). If no $u_i$ is positive the the LP is unbounded. That cannot happen for us since $c \ge 0$ so an improving column always has a positive entry.    
+
+3. Pivot: Change basis $\beta \to \mathcal{C}$: the same basis but with one column swapped out. Then rinse and repeat. When no $\bar{d}_j \le 0$ then we are at the optima. 
+
+**Important sidebenefit**: We can after every elimination of the cost row read what the current objective is directly from the RHS in row 11,001.
+Why? It starts at 0. The starting point where the $\xi_i$ coefficients form an identity block is our starting vertex, so the objective here should be 11,000.
+What happens when we eliminate the relevant elements in the cost row? The effect on the RHS for every row operation is -solution ($\xi_i = 1$) 11,000 times so the RHS becomes
+-11,000. So far so good. 
+
+After each pivot after, the effect is $-\bar{d}_j \times$ (new row r) and new row r has exactly RHS = $t^*$. By induction after each pivot 
+the RHS is -current objective. So we can easily track the objective logging by -RHS each pivot. It should decrease by every pivot otherwise there is a bug.
+
+#### Implementation Specifics and Common Issues
+
+**Degeneracy**
+
+Definition: Some basic variable = 0. Geometrically, more "walls" than necessary to pin down the point are active. For example,
+imagine the high-school 2D example with 3 lines intersecting at the vertex where 2 lines would suffice. Then several bases describe the same point.
+And we run the risk of cycling through these identical solutions over and over without improving. 
+
+Our pivot rule has selected column j as the entering variable, the variable leaving will be the one which the ratio test determines becomes 0 first. 
+Now recall: $z_B = [1]_{\beta} − \sum_{j \  \text{nonbasic}} z_j [m_j]_{\beta} = [1]_{\beta} - t \cdot u_i$. If a row has $([1]_{\beta})_r = 0$ and
+$u_r >0$ then it cannot move at all and $t^* = 0$. The entering variable is still 0 and the leaving one is still 0 and the new basis
+doesn't change the vertex or objective. 
+
+A cheap remedy we used was adding a small random perbutation to the RHS. Why this solves it? Degeneracy occurs when some entry 
+in the basis has solution 0, meaning its not actually a basis for dim N anymore but N - 1. Random noise added to the RHS almost certaintly 
+breaks the linear dependency. 
+
+**Pivot Rules: Dantzig vs Steepest**
+
+We tried two main rules:
+- Dantzig: Picks the variable with the most negative $\bar{d}_j$, this is problematic a) because $\bar{d}_j$ is measured in terms of per unit $z_j$, so choosing an arbitrary scaling (e.g. now measuring $z_j$ in kg instead of mg) completely changes the effect. b) it doesn't consider the step lenght, the derivative may be large but the allowed step is very small and the overall effect is small.
+
+- Steepest Edge: Picks the biggest rate per unit of distance: $\bar{d}_j / ||\eta_j||_2$ this primarily solves the scaling problem with Dantzig. Empirically it also requires way fewer pivots compared to Dantzig. 
+
+|                  | Dantzig                   | Steepest edge                                  | Greatest improvement                        |
+|------------------|---------------------------|------------------------------------------------|---------------------------------------------|
+| **Ranks by**     | $d_j$                     | $d_j / \lVert \eta_j \rVert$                   | $d_j \cdot \theta_j$                        |
+| **Meaning**      | improvement per unit of $x_j$ | improvement per unit of distance travelled | total improvement from actually taking the step |
+
+The naive idea, why not instead calculate the greatest improvement? Aka the smallest value of allowed step * derivative $\bar{d} \cdot t^*$. 
+Borrowing from empirical results of others (Jeroslow 1973), it has been noted that greatest improvement often results in fewer pivots
+compared to Dantzig but it also has at least as bad of a worst-case scenario. 
 
 
-#### The Code
+**The warm start (seed run**)
 
+Since $\gamma$ is a hyperparam we want to tune on the validation set, we start at $\beta =$ the $\xi$ columns, so $P_{\beta} = I_N$, $P_{\beta}^{-1}M$ and $[1]_{\beta} = 1 \ge 0$. The starting vertex is feasible immediately, so no phase 1 is needed.
 
-#### Appendix Section
+$\gamma$ only appears in $c$, the rest of the matrix doesn't change, so any solution for $\gamma_1$ is also valid for $\gamma_2$.
+Hence why we used the strategy to first do a single run with a "seed" $\gamma$ training that to optimility. Then from there
+we trained on all the different $\gamma$ we wanted to test on. This reduced the total number of pivots significantly,
+the cold-run needed circa 13,600 pivots vs the warm runs requiring circa 700-4000 pivots. 
+
+### Appendix Section
 Only here to prove/discuss why minimizing the L1 norm maximizes the margin measured in the max-norm. Since 
 we can't really do much with this fact, I didn't deem it useful enough for the main section.
 

@@ -28,7 +28,6 @@ def gamma_max() -> float:
 def build_configs(phase: str, seed_gamma: float, seed_run_id: str | None, n: int,
                   g_lo: float, g_hi: float) -> list:
     if phase == "seed":
-        # cold run at a large gamma: sparse w, cheap to solve, warm start for the sweep
         return [("lp", seed_gamma, None)]
     if phase == "sweep":
         assert seed_run_id, "sweep needs --seed-run-id (run_id of the seed phase)"
@@ -36,7 +35,7 @@ def build_configs(phase: str, seed_gamma: float, seed_run_id: str | None, n: int
         return [("lp", float(g), seed_run_id) for g in gammas]
     raise ValueError(phase)
 
-@app.cls(image=image, volumes={"/volume": volume}, cpu=3.0, gpu=["L4", "A10"], timeout=60 * 60 * 24)
+@app.cls(image=image, volumes={"/volume": volume}, cpu=3.0, gpu=["A10"], timeout=60 * 60 * 24)
 class RemoteRun:
     @modal.method()
     def class_runner(self, configs: list):

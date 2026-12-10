@@ -22,3 +22,19 @@ All desired results can be found here:
 Since the math rendering on github didn't fit my taste, the actual writeup of the related mathematics/the project can be found at [WRITEUP](README_MATH.pdf)
 
 ## About the Code
+
+Data is not tracked by git, please run:
+
+```bash
+uv run -m src.linear_classifier.data 
+```
+
+The data for labels and images will land in the [data](src/linear_classifier/data) folder and nothing else is needed.
+
+To run the centroid method, run:
+
+```bash
+uv run -m src.linear_classifier.local_run 
+```
+
+### Under constructing, current code is messy and needs mig :(
