@@ -52,9 +52,6 @@ class Classifier(ABC):
     def predict(self) -> NPFLOAT64:
         return np.sign((self.xv @ self.w) + self.b)
 
-    def write_output(self):
-
-
     @abstractmethod
     def run(self) -> tuple[NPFLOAT64, float]:
         pass

@@ -530,6 +530,14 @@ Hence why we used the strategy to first do a single run with a "seed" $\gamma$ t
 we trained on all the different $\gamma$ we wanted to test on. This reduced the total number of pivots significantly,
 the cold-run needed circa 13,600 pivots vs the warm runs requiring circa 700-4000 pivots. 
 
+**Why is our solver so slow and suggested fixes?**
+
+- Cold-run stats: objective 11,000 $\to$ 420.96 in 13,600 pivots total 874 sec that is 64 ms/per pivot. 
+- Using float 64, every pivot needs a few GPU-CPU syncs for the pivot rule application
+- presolve, easy win that we havent implemented yet
+- Already using steepest edge and random perbutation to break cycling
+
+
 ### Appendix Section
 Only here to prove/discuss why minimizing the L1 norm maximizes the margin measured in the max-norm. Since 
 we can't really do much with this fact, I didn't deem it useful enough for the main section.
