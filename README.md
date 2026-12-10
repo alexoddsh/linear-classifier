@@ -20,3 +20,5 @@ All desired results can be found here:
 - [Output Weights](src/linear_classifier/output)
 
 Since the math rendering on github didn't fit my taste, the actual writeup of the related mathematics/the project can be found at [WRITEUP](README_MATH.pdf)
+
+## About the Code

@@ -1,0 +1,21 @@
+pdf-engine: xelatex
+variables:
+  mainfont: STIXTwoText-Regular.otf
+  mainfontoptions:
+    - BoldFont=STIXTwoText-Bold.otf
+    - ItalicFont=STIXTwoText-Italic.otf
+    - BoldItalicFont=STIXTwoText-BoldItalic.otf
+  mathfont: STIXTwoMath-Regular.otf
+  sansfont: "Helvetica Neue"
+  monofont: "Menlo"
+  monofontoptions: "Scale=0.85"
+  fontsize: 11pt
+  linestretch: 1.15
+  geometry: "margin=1.5cm"
+  colorlinks: true
+  linkcolor: blue
+  urlcolor: blue
+  numbersections: true
+highlight-style: tango
+include-in-header:
+  - header.tex

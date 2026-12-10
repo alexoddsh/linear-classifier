@@ -9,25 +9,21 @@ Grupp: Linear Programming 2
 - Axel Ahldin
 
 
-## Summary
+## Implemenation Summary
 We have constructed a linear classifier that classifies handwritten images (0 vs 1s) from the [MNIST](https://www.kaggle.com/datasets/hojjatk/mnist-dataset) dataset. 
 
-### Method
 We used two methods, the centroid method as a control method and one method that uses a linear-programming
-approach. All desired results can be found here: 
-
-- [Project presentation](SF1672%20Grupp%202%20LP%20Presentation.pdf)
-- [Summary Results](results.json)
-- [Data Files](src/linear_classifier/data)
-- [Output Weights](src/linear_classifier/output)
-
-In short, the MNIST dataset contains(ed) 14,780 images of 0s, and 1s, with about the same number of both classes.
+approach. In short, the MNIST dataset contains(ed) 14,780 images of 0s, and 1s, with about the same number of both classes.
 We divided it into 11,000 training images to train the models on and used 3,780 for validation. The split was made
 using a random permutation of the array indices.
 
 Each image in MNIST is 28x28 in grayscale, so only one value per pixel indicating the intensity of said pixel (0 = black),
 (1 = white). We flattened each image into a (784, ) vector. We then relabeled the 0s to have label -1 and the ones to have
 label 1. 
+
+## Mathematical Background
+
+### Phase 1 - The problem setup
 
 #### The centroid method
 The naive approach, construct the mean vectors of the classes, $\bar{v}, \bar{u}$ 0 and 1 respectively, and 
@@ -76,9 +72,8 @@ the same solution set. Choosing exactly 1 and not any other arbitrary RHS has a 
 will become clear later.
 
 - **The slack variables** $\xi_i$ measures how wrong the model is on image
-i, or on other words how much we are violating constraint i. If $\xi_i \ge 1$ we can see that the RHS of constraint
-i has the incorrect sign and thus that image is misclassified. This is needed because the data will not be perfectly 
-linearly separable (and we need something to minimize, see below). 
+i, or on other words how much we are violating constraint i. This is needed because the data will not be perfectly 
+linearly separable (and we need something to minimize, see below).  
 
 - **The $\gamma ||w||_1$ term**: This usage is called L1-Lasso and is commonly used for feature selection. 
 $\gamma$ is a hyperparameter choosen on the validation set. $||w||_1$ is the L1 norm (search it up online). 
@@ -90,10 +85,13 @@ representation. I recommend consulting the presentation slide 13 for a solid vis
 - **What to minimize?** We cannot directly minimize the no. of errors directly, there is no clean linear way
 to do so, we could have an algo that checks solutions to find the best ones but then a) it would have nothing to do 
 with LP which is what the assignment is about, b) that's generally speaking NP-hard and unfeasible anyways. Therefore,
-we minimize the sum of the slack-variables (the $\xi$ terms). This is an upper-bound on the total number of errors
-since $\xi_i \ge 1$ means a misclassified image. So $\sum \xi_i = \text{max \# of errors}$.
+we minimize the sum of the slack-variables (the $\xi$ terms). This is an upper-bound on the total number of errors: $\sum \xi_i = \text{max \# of errors}$.
+**Why**: misclassfied means $y_i f(x_i) \le 0$ and we have $\xi_i \ge 1 - y_i f(x_i)$ so we can conclude:
+misclassified $\implies \xi_i \ge 1$ at any feasibly solution. So # errors $\le$ # $\{i: \xi_i \ge 1 \} \le \sum \xi_i$.
+The converse statement: "$\xi_i \ge 1 \implies$ misclassified" is false in general. 
 
-####The Margin, definition and math
+#### The Margin, definition and math
+
 A logical question to ask is, besides the sign what does the size of $f(x)$ indicate? For example does $f(x_1) = 10$
 mean that the model is more sure about the classification of $x_1$ vs $x_2$ if $f(x_2) = 5$? Not really, consider
 $w^Tx = ||w||_2 ||x||_2 \operatorname{Cos}(\theta)$. 
@@ -148,7 +146,7 @@ Using L1, the derivative is $\gamma \operatorname{sign}(w_i)$. Why? because $||w
 changing $w_i$ in the same direction as its current sign increases the norm but changing it in the opposite 
 direction reduces it. The important bit is that the effect on the objective is constant $\gamma$ no matter how
 small $w_i$ is. Some explanations online will talk about the diamond vs the ball that forms the solution region
-when discussing L1, vs L2, in our case that picture is a bit messy because the problem does not simply live in $R^{784}$.
+when discussing L1, vs L2, in our case that picture is a bit messy because the problem does not simply live in $\mathbb{R}^{784}$.
 
 In our case, the usage of a fully linear model and simplex means the feasible region is already a polyhedron with
 the optimum at vertices where a lot of variables are naturally 0 which is another contributor to the sparse $w$.
@@ -206,6 +204,260 @@ increases the cost of the L1 norm term, raise that price and we buy more margin 
 An important sidenote to remember is that total slack is only an upper bound on the # of errors, increasing $\gamma$
 could very well decrease the # of errors AND increase the margin, finding this perfect point however is impossible.
 
+### Phase 2 - The Feasible Solution set
+
+#### From the LP to standard form
+First a brief recap of where we stand:
+
+- Objective: $\sum_i \xi_i + \gamma ||w||_1$
+- 11,000 constraints, currently inequalities: $y_i(w^Tx_i + b) \ge 1 - \xi_i$ 
+- 11,000 additional constraints, $\xi_i \ge 0$
+
+This is a feasible LP, but the simplex algo doesn't accept any LP, it works with one fixed form:
+
+$$\operatorname{min}c^Tz \quad \text{s.t.} Mz = 1, \quad < \ge 0$$
+
+Where:
+
+- $z = (w, b, \xi)$: The parameter vector
+- $c = (\gamma, 0, 1): The cost vector (the coefficients of the parameters in the objective)$
+- $M$: A matrix containing every **equation** (so our current inequalities won't cut it).
+
+Our current setup has 3 ways in which it doesn't satisfy the standard form:
+
+1. $||w||_1 = \sum |w_i|$ is not linear, $|\cdot|$ has a kink at 0
+2. $(w, b)$ are free, they can be negative so they don't satisfy $z \ge 0$
+3. The constraints are inequalities, not equations
+
+We fix these problems as follows:
+
+1. Split every $(w, b)$ into two parts: $w_i = w_i^{+} - w_i^{-}$ and $b = b^{+} - b^{-}$. And $w_i^{\pm}, b^{\pm} \ge 0$
+Now $(w, b)$ can still be negative or positive. It also solves problem 3 at the same time, for any split we have 
+$|w_i| \le w_i^{+} + w_i^{-}$ with equality when one of the two parts is 0. (Example: $7 = 7-0 = 10-3$, $|7| = 7 - 0$ but 
+$|7| < 7 + 3$). 
+
+    Thus, replplace the $\gamma ||w||_1$ term with the linear term $\gamma \sum_i = (w_i^{+} + w_i^{-})$. This now isn't the
+    true penalty, rather it's as shown an upper bound on the true penalty. **BUT** at the optimum we have an exact equality,
+    why? Suppose both are positive, lower them both by $\operatorname{min}(w_i^{+} - w_i^{-})$:
+
+   - The difference $w_i$ and so everything else, is unchanged
+   - The objective drops by $2\gamma m$
+
+So at the optimum one of the two is always 0, otherwise we could lower both and reduce the objective in which case
+it cannot be an optimum. 
+
+3. Now problem 3. Move the $\xi$ term to the LHS: $y_i f(x_i) + \xi_i \ge 1$. The LHS exceeds 1 by some non-negative amount,
+give that amount a name: $s_i = y_i f(x_i) + \xi_i - 1 \ge 0$, now we can express the inequality as an equation instead:
+$y_i f(x_i) + \xi_i - s_i = 1, \quad s_i \ge 0$. This is no new restriction, the original inequality is true only when
+the $s_i$ it defines is non-negative. 
+
+    $\xi_i$ vs $s_i$ can be viewed as two sides of the same coin. The following statements are true:
+
+|                       | Beyond margin                | On margin                | Inside margin          | On decision boundary    | Misclassified   |
+|-----------------------|------------------------------|--------------------------|------------------------|-------------------------|-----------------|
+| **Slack $s_i$**       | $s_i > 0$                    | $s_i = 0$                | $s_i = 0$              | $s_i = 0$               | $s_i = 0$       |
+| **Violation $\xi_i$** | $\xi_i = 0$                  | $\xi_i = 0$              | $0 < \xi_i < 1$        | $\xi_i = 1$             | $\xi_i > 1$     |
+| **$y_i f(x_i)$**      | $1 + s_i > 1$                | $1$                      | $1 - \xi_i \in (0, 1)$ | $0$                     | $1 - \xi_i < 0$ |
+| **Classification**    | Correct, beyond margin plane | Correct, on margin plane | Correct, inside margin | Ambiguous, $f(x_i) = 0$ | Incorrect       |
+
+So the $s_i$ term measures how far beyond the margin we are, the $\xi_i$ term measures how much inside/wrong we are. 
+**IMPORTANT**: One will note that this obviously isn't true for every point of the solution set, take the middle case for example,
+any $\xi_i = s_i = k$ works. Simplex however, as will soon be clear, only visits vertices (explained later).
+The columns in $M$ for $\xi_i$ and $s_i$ are $e_i$ and $-e_i$ which are dependent, so at any vertex they cannot both
+be nonzero (also explained later).
+
+Finally we are ready to assemble $M, z, c$. Use the splits shown above: $y_i x_i^Tw^{+} - y_i x_i^Tw^{-} + y_i b^{+} - y_i b^{+} + \xi_i - s_i = 1$.
+Now stack all N = 11,000 of those as rows. $M$ should contain the coefficient for every equation (one equation per row) just
+as usual. $c$ should be the coefficient of each parameter in the objective with the same ordering as the parameter vector $z$
+so that $c^Tz$ is the objective. We get:
+
+| Block of $z$          | Size    | Coefficients in row $i$     | Column block of $M$ | Cost in $c$ |
+|-----------------------|---------|-----------------------------|---------------------|-------------|
+| **$w^+$**             | $784$   | $y_i x_i^T$                 | $YX$                | $\gamma$    |
+| **$w^-$**             | $784$   | $-y_i x_i^T$                | $-YX$               | $\gamma$    |
+| **$b^+$, $b^-$**      | $1 + 1$ | $y_i$, $-y_i$               | $y$, $-y$           | $0$         |
+| **$\xi$**             | $N$     | $1$ in position $i$         | $I_N$               | $1$         |
+| **$s$**               | $N$     | $-1$ in position $i$        | $-I_N$              | $0$         |
+
+That gives $M^{11000 \times 23570}$.
+
+#### Feasible Solution Geometry
+The feasible set of solutions is $P = \{z \in \mathbb{R}^{23570} : Mz = 1, z \ge 0\}$. The P intersection in $\mathbb{R}^{23570}$
+is essentially cut out in two stages. $\{Mz = 1\}$ is an affine subspace (since it doesn't contain 0 but can be made into
+a subspace via a shift). M has rank 11,000 since it containts the identity block $I_N$ and has 11,000 rows (max 11K pivots).
+That leaves 12,570 free variables hence the subpace has dimension 23,570 - 11,000 = 12,570.
+
+Every $z_i \ge 0$ constraint cuts $\mathbb{R}^{23570}$ into a half-space and we make 23,570 of those cuts. The solution
+set is a convex polyhedron, the below isn't really the same setup as ours but helps the intuition: 
+
+![Polyhedron Solution Set](illustrations/polyhedron.svg)
+
+Three important properties:
+1. **Convex**: Don't worry too much about the proof. I have skipped it for brevity, the important bit is that its true. 
+The consequence is that it is needed for a later proof regarding the optimum (why it sits at a vertex).
+
+2. **Unbounded**: Raise $\xi_i$ and $s_i$ by the same amount, row i is unchanged because they cancel, raising the two 
+$w$ or $b$ terms works the same way. 
+
+3. **Has Vertices**: $P$ lies in $z \ge 0$ so it contains no full line, a line through any point eventually makes
+some coordinate negative negative. A polyhedron without lines has at least one vertex (assuming it is non-empty).
+
+4. **Non-Empty**: $w^+ = w^- = 0$, $b^+ = b^- = 0$, $\xi = 1$, $s = 0$ is a solution (this is where simplex later starts)
+so the set is non empty.
+
+**What is a vertex?** There are a few different ways to say that a $z \in P$ is a vertex:
+
+1. Geometric: $z$ isn't the midpoint of two other points of P. (its a corner on the polyhedron)
+
+2. Algebraic: the columns $a_j$ of M belonging to $z$'s nonzero entries are linearly independent.
+
+3. Counting: enough "walls" $z_j$ = 0 are active to pin z down uniquely. Generically that's 12,570 zeros and N = 11,000 nonzeros, 
+the basic variables. Think about the easy high school example with two equations in $\mathbb{R^2}$ and two additional constraints
+like $x, y \ge 0$. In $\mathbb{R^2}$ if we are on two walls then we must be where two walls intersect (a corner).
+The same is true in $\mathbb{R^12570}$.
+
+This is very helpful indeed for us because it means the vertices will have the specific properties used earlier, specifically:
+- $w_{i}^+$ and $w_{i}^-$ are never both nonzero
+- $b^+$ and $b^-$ are never both nonzero
+- $\xi_i$ and $s_i$ are never both nonzero
+
+It follows because the column pairs ($y_i x_i, -y_i x_i$), ($y_i, -y_i$) and (e_i, -e_i) are each dependent. I recommend
+consulting the table that described $M$ if this sounds confusing. The basic variables are nonzeros and the 
+free variables are all set to 0. Since any of the pairs above cannot both be included in the basis (they cant both be pivot columns
+since dependent) one is always set to 0.
+
+
+#### Why the optimum exists, why it sits at a vertex, local and global optima
+We have already stated above that $P$ is non-empty. We will not prove this formally here, instead an intuitive 
+example will suffice. Consult slide 9 here. $c^Tz = k$ forms a hyperplane, the gradient of the objective is $c$ and
+we want to minimize it so slide the plane in the direction $-c$ to improve the objective, the last contact this
+$c^Tz = k$ plane can have with our polyhedron is either a flat face or a vertex. Either way there is A vertex that contains
+the optima. 
+
+Understanding the intuition above is enough, here is a more rigourous explanation: the sliding intuition gives us that the last
+contact is on some face, not that it contains a corner. Counterexample, minimize $y$ over the half-plane $y \ge 0$, the last contact
+is the entire x-axis so it contains no vertex. 
+
+The proof idea is, *if we land on a flat face, walk along it until we hit its edge, then walk along the edge to get to a corner*. 
+Let $z^*$ be optimal but not a vertex, then there is $\alpha \neq 0$ with $M\alpha = 0$ ($M(z^* + \alpha) = 1$) so $z^* \pm t \alpha$
+is feasible for small t, the objective along that line is then $c^T(z^* \pm t\alpha = c^Tz \pm t c^T\alpha$. 
+
+- If $c^T \alpha \neq 0$: one direction improves which is impossible so $c^T \alpha = 0$ and the line is flat.
+- Move along it, in whichever of $\pm \alpha$ has a negative entry, until a coordinate hits 0. The point stays optimal and gains a zero.
+
+Repeat this until the columns are independent. You end at an optimal vertex. **Important Caveat**:
+On slide 9 you can picture P as full-dimensional, so stepping along −c is fine. In standard form it isn't, 
+because P lies on the sheet {Mz = 1}, a 12,570-dimensional flat slice of \$mathbb{R}^{23570}$. Generically $−c$ points partly off the sheet, 
+and stepping along it breaks Mz = 1. Two consequences:
+
+- "Interior" means relative interior. P has no interior in R²³⁵⁷⁰ at all; it's a thin sheet.
+- The direction you actually slide in is the part of $−c$ that lies along the sheet, which is its projection onto $\operatorname{null}(M)$.
+
+The idea behind simplex is to move from one vertex to the next stopping when we are at this optima. How do we know 
+when to stop? Imagine for ease of thought that $P$ is a cube in $\mathbb{R}^3$. We are sitting at a vertex/corner.  
+Check every partial derivative of the objective with respect to changing one variable to move in the direction
+along one edge of the cube to another vertex. Every point on the faces and inside the cube can be reached
+via a linear combination of such moves. 
+
+The derivatives are constant due to linearity. It follows that if all of those derivatives are negative then we
+cannot move anywhere from our current position in the feasible region to another point and improve the objective, so
+this local optima is also a global one. 
+
+**Clarifying the basis** 
+
+The *basis* refers to the specific set of independent columns 
+when the matrix is reduced, as we have concluded there is always exactly 11,000 such these are vectors in $\mathbb{R}^11000$.
+Thus this set of columns is a basis for $\mathbb{R^11000}$. Strictly speaking we have already "proved" some of these but 
+the following properties follow:
+
+- Imagine we have $m$ rows and $r \in \mathbb{R}^m$ and our system is: $Mz = r$, since we have columns in $M$ that form a 
+basis for $\mathbb{R}^m$ and the system is consistent for all $r$. Spanning gives that a solution exists, independence gives 
+uniqueness. 
+
+- Let the change of basis matrix for the current basis be $P_{\beta}^{m \times m} = \begin{bmatrix} b_1 & b_2 & \cdots & b_m \end{bmatrix}$.
+Since simplex sets all the free variables to 0, the solution of the basic variables is found via solving: $P_{\beta}z = r$. So the unique solution
+is: $z = P_{\beta}^{-1} r$ since $P_{\beta}$ is invertible. $P_{\beta}^{-1}$ is the change of basis matrix for $\beta \longleftarrow \varepsilon$
+so $P_{\beta}^{-1}r = [r]_{\beta}$, its the coordinate vector for $r$ in the basis $\beta$.
+
+    Pivoting to a new basis is a set of row operations, each one can be achieved by left multiplication of an elementary matrix
+    call the composition of these $E$. We have $[M | r] \sim E[M | r]$. Now simplex "pivots" until $P_{\beta}$ is the identity so
+    $EP_{\beta} = I \iff E = P_{\beta}^{-1}$. Thus our reduced matrix is $E[M | r] = P_{\beta}^{-1}[M | r]$ so every column in the reduced matrix
+    is the inverted change of basis matrix times the column before the pivot. 
+
+- We can swap column $m_j$ in for the i-th basis vector and still have a basis exactly when the i-th coordinate of $m_j$ in
+the current basis is nonzero. Why? Let $b_1, \ldots, b_m$ be a basis for $\mathbb{R}^m$ and write $m_j = c_1b_1 + \ldots + c_m b_m$.
+Swap $b_i$ out for $m_j$, the new set is a basis if and only if $c_i \neq 0$. Mapping this onto later simplex, the basis is the current
+basic columns, $m_j$ is the "entering column" $(c_1, \ldots, c_m)$ are the coordinates of $m_j$ in the current basis. As discussed above
+this is exactly column $j$ which is $[m_j]_{\beta} = P_{\beta}^{-1} m_j$ in the reduced matrix where the basis is the identity.
+$c_i$ is the entry in the "leaving variables" row (the row that solves for it).
+
+    Why care? As we will later explain something called the "ratio test" will pick which i-th column to swap out from the basis and the mechanism 
+    above guarantees that whatever we end up with after the swap is still a basis.
+
+Another piece of for me confusing lingo. What I would call "pivoting", aka performing row operations
+on the matrix to make column i which was previously a non-pivot column into a pivot column (and column j which was a pivot into a non pivot),
+a lot of papers seem to be call just "pivot" or "pivots". Kinda confusing because the "pivots" are strictly speaking the elements 
+themselves and not any process but that is the established lingo. 
+
+**The Edge Directions**
+
+This is how we move from one edge to the next. At a vertex with basis $\beta$, increase one nonbasic variable $z_j$ keeping the other
+12,579 nonbasic ones at 0. That leaves exactly one degree of freedom which is what an "edge" is. This direction $\eta$ must satisfy
+$M\eta = 0$ (otherwise $M(z + \eta) \neq 1$). This gives:
+
+$$m_j + P_{\beta} \eta_{\beta} = 0 \implies \eta_{\beta} = -P_{\beta}^{-1}m_j$$
+
+If the above was confusing, remember that all other non basic variables other than variable j are set to 0, so the current equation
+is simply $[m_j, P_{\beta} | r]$. We write $\eta_{\beta}$ to indicate that only the elements in $\eta$ that will be scaling the $P_{\beta}$ matrix
+are included. $\eta_j = 1$.  
+
+We can conclude that our edge is $z + z_j\eta$, where $\eta = \text{(1 at j, $-P_{\beta}^{-1}m_i$ for the basis, 0 everywhere else)}$.
+Call $z_j = t$ to indicate that it is the parameter we change to walk along our edge. Some basic variables shrink as $t$ grows. 
+The first one to hit 0 stops us, we have hit another vertex and cannot walk anymore in this direction. This variable that hits
+0 leaves the basis and $z_j$ enters it.
+
+### Phase 3 - Simplex Implementation
+
+#### The General Idea
+
+We more or less already described it in phase 2. The whole idea is:
+start at known solution $\rightarrow$ at vertex compute the partial derivatives (reduced costs) of changing each non-basic variable
+$\rightarrow$ if all are 0, stop we are at the optima, otherwise take an improving edge, see how far we can move along it and swap one column $\rightarrow$ 
+
+Phase 3 is all about how we represent all of this in one matrix. 
+
+At vertex with basis $\beta$ we as discussed multiply $M$ by $P_{\beta}$ to get the solution for the current basis: $P_{\beta}^{-1} Mz = P_{\beta}^{-1} 1$.
+In $P_{\beta}^{-1}M$ the colums become the identity so each row in $[P_{\beta}^{-1}M | P_{\beta}^{-1} 1]$ will read as:
+
+$$[z]_{\beta} = P_{\beta}^{-1}1 - \sum_{\text{over nonbasic j}} P_{\beta}^{-1} z_j$$
+
+Nothing unusual here, this is just solving the basic variables in terms of the free variables, consequences:
+
+- RHS: $P_{\beta}^{-1}1$ is the solution of the current basic variables (all nonbasic ones are set to 0)
+- Column j is $P_{\beta}^{-1} m_j$, from phase 2 we know that the edge direction for entering varible j is: 
+
+- edge direction for entering variable j into the basis is: $\eta_{j} = (1 \text{at} j, -P_{\beta}^{-1}m_j \text{for the basis}, 0 \text{otherwise})$. 
+
+So the matrix stores this already, column j tells us how each solution of the basic variables changes when we change variable $z_j$. The whole idea is now to
+pick a non-basic variable $z_j$ to increase (enter into the basis). What determines which variable leaves the basis and how much
+$z_j$ is increased to is determined by which **row** in column $j$ a basic variable becomes 0 first.
+
+To determine this we use something called the **ratio test**. We have:
+
+$$[z]_{\beta} = P_{\beta}^{-1}1 - t \eta_{j}\$$
+
+
+
+
+
+**The Objective Row**
+
+Now we add a 11,001 row to our augmented matrix, referred to as the objective row. The row is the equation $c^Tz = 0$. This row will have become:
+
+
+#### The Code
+
+
 #### Appendix Section
 Only here to prove/discuss why minimizing the L1 norm maximizes the margin measured in the max-norm. Since 
 we can't really do much with this fact, I didn't deem it useful enough for the main section.
@@ -241,20 +493,23 @@ $$
 \end{aligned}
 $$
 
-So $|w^Td| \le ||d||_{\infty}$. Now the question is when do both $\le$ become qualities? The triangle inequality is tight 
+So $|w^Td| \le ||d||_{\infty}$. Now the question is when do both $\le$ become equalities? The triangle inequality is tight 
 when every term has the same sign, the second step is tight when every $|d_i| = \varepsilon$ 
 (for every $i$ with $w_i \neq 0$. Both hold exactly when $d_i = \varepsilon \operatorname{sign}(w_i)$ 
 then $w^Td = \varepsilon ||w||_1$.
 
 Combining what we know:
+
 - Any $d$ that reaches $H$ satisfies $|f(x)| = |w^Td| \le ||d||_{\infty} ||w||_1$ thus $||d||_{\infty} \ge |f(x)| / ||w||_1$.
 - Take $d = -(f(x)||w||_1) \cdot \operatorname{sign}(w)$ then $w^Td = -(f(x) / ||w||_1) \sum w_i \operatorname{sign}(w_i) = -(f(x) / ||w||_1) \cdot ||w||_1 = -f(x)$ so $x+d$ lies on $H$ and $||d||_{\infty} = |f(x)| / ||w||_1$.
 - Since this is on the lower bound of the constraint, we can conclude that $\operatorname{dist}(x, H) = |f(x)| / ||w||_1$. A point on the edge hyperplane has |f(x)| = 1 so the margin is $1/||w||_1$.
 
 Why intuitively? Under a max-norm budget $\varepsilon$, moving one pixel (coordinate) by that amount costs the same as moving all the coordinates by that amount since the norm only concerns the max. So the cheapest way to reach H is to use every coordinate, each nudged by $\varepsilon$ in the direction that lowers $f$.
 
-|                   | Euclidean distance                                        | Max-norm distance                                              |
-|-------------------|-----------------------------------------------------------|----------------------------------------------------------------|
-| **Inequality**    | Cauchy–Schwarz: $\lvert w^T d\rvert \le \lVert w\rVert_2 \lVert d\rVert_2$ | Hölder: $\lvert w^T d\rvert \le \lVert w\rVert_1 \lVert d\rVert_\infty$ |
-| **Best step**     | $d$ parallel to $w$                                       | $d$ parallel to $\mathrm{sign}(w)$                             |
-| **Distance to H** | $\lvert f(x)\rvert / \lVert w\rVert_2$                    | $\lvert f(x)\rvert / \lVert w\rVert_1$                         |
+|                   | Euclidean distance                                   | Max-norm distance                                        |
+|-------------------------|--------------------------------------------------|------------------------------------------------------|
+| **Inequality**    | Cauchy–Schwarz                                       | Hölder                                                   |
+| **Bound**         | $\lvert w^T d\rvert \le \lVert w\rVert_2 \lVert d\rVert_2$ | $\lvert w^T d\rvert \le \lVert w\rVert_1 \lVert d\rVert_\infty$ |
+| **Best step**     | $d$ parallel to $w$                                  | $d$ parallel to $\mathrm{sign}(w)$                       |
+| **Distance to H** | $\lvert f(x)\rvert / \lVert w\rVert_2$               | $\lvert f(x)\rvert / \lVert w\rVert_1$                   |
+
